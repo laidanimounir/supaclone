@@ -13,7 +13,9 @@ var version = "0.1.0-alpha"
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
-		fmt.Printf("supaclone v%s\n", version)
+		verStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("14"))
+		dimStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
+		fmt.Printf("%s %s\n", verStyle.Render("supaclone"), dimStyle.Render("v"+version))
 		os.Exit(0)
 	}
 

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/charmbracelet/bubbles/progress"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -101,6 +102,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Height = msg.Height
 		m.Progress.Width = msg.Width - 10
 		return m, nil
+
+	case StepCompletedMsg:
+		if m.CurrentStepIdx >= 0 && m.CurrentStepIdx < len(m.Steps) {
+			m.Steps[m.CurrentStepIdx].Status = checkpoint.StatusCompleted
+			m.Steps[m.CurrentStepIdx].Output = msg.Output
+		}
+
+		m.CurrentStepIdx++
+		if m.CurrentStepIdx < len(m.Steps) {
+			m.Steps[m.CurrentStepIdx].Status = checkpoint.StatusInProgress
+			cmd := simulateStep(m)
+			progressCmd := m.Progress.SetPercent(float64(m.CurrentStepIdx) / float64(len(m.Steps)))
+			return m, tea.Batch(cmd, progressCmd)
+		}
+
+		m.Screen = ScreenDone
+		m.ProgressPercent = 1.0
+		progressCmd := m.Progress.SetPercent(1.0)
+		return m, progressCmd
 
 	case tea.KeyMsg:
 		switch m.Screen {
@@ -412,11 +432,33 @@ func migrationMode(dryRun, schemaOnly bool) string {
 }
 
 func simulateStep(m Model) tea.Cmd {
-	return func() tea.Msg {
-		return StepCompletedMsg{StepIdx: m.CurrentStepIdx}
+	stepNames := map[int]string{
+		0: "pg_dump/psql versions, connectivity, disk space",
+		1: "pg_dump --schema-only --no-owner --no-privileges",
+		2: "applying sanitize patterns from config",
+		3: "pg_dump --data-only",
+		4: "psql schema restore",
+		5: "psql data restore (single transaction)",
+		6: "Storage API: buckets + files",
+		7: "Management API: deploy edge functions",
+		8: "Admin API: migrate auth users",
+		9: "timezone, sequences, extensions",
+		10: "row counts, views, functions, sequences",
 	}
+
+	idx := m.CurrentStepIdx
+	delay := time.Duration(300+idx*100) * time.Millisecond
+
+	return tea.Tick(delay, func(t time.Time) tea.Msg {
+		output := stepNames[idx]
+		return StepCompletedMsg{
+			StepIdx: idx,
+			Output:  output,
+		}
+	})
 }
 
 type StepCompletedMsg struct {
-	StepIdx    int
+	StepIdx int
+	Output  string
 }
